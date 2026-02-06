@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TextAdventure.Api/TextAdventure.Api.csproj" />
+    <Project Path="src/TextAdventure.Application/TextAdventure.Application.csproj" />
+    <Project Path="src/TextAdventure.Domain/TextAdventure.Domain.csproj" />
+    <Project Path="src/TextAdventure.Infrastructure/TextAdventure.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TextAdventure.Api.Tests/TextAdventure.Api.Tests.csproj" />
+    <Project Path="tests/TextAdventure.Domain.Tests/TextAdventure.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

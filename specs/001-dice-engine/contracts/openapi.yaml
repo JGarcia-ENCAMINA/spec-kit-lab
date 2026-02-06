@@ -1,0 +1,376 @@
+openapi: 3.0.1
+info:
+  title: Text Adventure Game - Dice Rolling API
+  description: |
+    REST API for rolling dice using standard RPG notation.
+    Supports expressions like "2d6+1d4+3", modifiers, and advantage/disadvantage mechanics.
+  version: 1.0.0
+  contact:
+    name: API Support
+  license:
+    name: MIT
+
+servers:
+  - url: /api/v1
+    description: API v1
+
+tags:
+  - name: Dice
+    description: Dice rolling operations
+
+paths:
+  /dice/roll:
+    post:
+      tags:
+        - Dice
+      operationId: rollDice
+      summary: Roll dice using standard notation
+      description: |
+        Parses a dice expression and executes the roll.
+
+        Supported notation:
+        - Simple: `2d6`, `1d20`, `d20` (shorthand for 1d20)
+        - With modifiers: `1d20+5`, `2d6-2`
+        - Complex: `2d6+1d4+3`, `1d20+2d6+5`
+
+        Advantage/disadvantage rolls the expression twice and selects the higher/lower result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RollDiceRequest"
+            examples:
+              simple:
+                summary: Simple 2d6 roll
+                value:
+                  expression: "2d6"
+              withModifier:
+                summary: D20 with modifier
+                value:
+                  expression: "1d20+5"
+              complex:
+                summary: Complex expression
+                value:
+                  expression: "2d6+1d4+3"
+              advantage:
+                summary: Rolling with advantage
+                value:
+                  expression: "1d20+5"
+                  mode: "advantage"
+      responses:
+        "200":
+          description: Successful roll
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RollDiceResponse"
+              examples:
+                simple:
+                  summary: Simple 2d6 result
+                  value:
+                    expression: "2d6"
+                    mode: "normal"
+                    groups:
+                      - notation: "2d6"
+                        rolls: [3, 5]
+                        subtotal: 8
+                    modifier: 0
+                    total: 8
+                advantage:
+                  summary: Advantage roll result
+                  value:
+                    expression: "1d20+5"
+                    mode: "advantage"
+                    groups:
+                      - notation: "1d20"
+                        rolls: [17]
+                        subtotal: 17
+                    modifier: 5
+                    total: 22
+                    selectedRoll: 1
+                    alternateTotal: 14
+        "400":
+          description: Invalid dice expression
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                parseError:
+                  summary: Parse error
+                  value:
+                    error:
+                      code: "INVALID_EXPRESSION"
+                      message: "Invalid dice expression syntax"
+                      details:
+                        expression: "2dd6"
+                        position: 2
+                        expected: "number of sides"
+                validationError:
+                  summary: Validation error
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "Dice count exceeds maximum"
+                      details:
+                        expression: "1000d6"
+                        field: "count"
+                        maximum: 100
+
+  /dice/validate:
+    post:
+      tags:
+        - Dice
+      operationId: validateExpression
+      summary: Validate a dice expression without rolling
+      description: |
+        Parses and validates a dice expression.
+        Returns the parsed components if valid, or an error if invalid.
+        Useful for validating user input before submission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidateExpressionRequest"
+            examples:
+              valid:
+                summary: Valid expression
+                value:
+                  expression: "2d6+1d4+3"
+              invalid:
+                summary: Invalid expression
+                value:
+                  expression: "2dd6"
+      responses:
+        "200":
+          description: Expression is valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidateExpressionResponse"
+              example:
+                valid: true
+                expression: "2d6+1d4+3"
+                groups:
+                  - notation: "2d6"
+                    count: 2
+                    sides: 6
+                  - notation: "1d4"
+                    count: 1
+                    sides: 4
+                modifier: 3
+                minPossible: 6
+                maxPossible: 19
+        "400":
+          description: Expression is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    RollMode:
+      type: string
+      enum:
+        - normal
+        - advantage
+        - disadvantage
+      description: |
+        - `normal`: Standard roll
+        - `advantage`: Roll twice, use higher
+        - `disadvantage`: Roll twice, use lower
+
+    RollDiceRequest:
+      type: object
+      required:
+        - expression
+      properties:
+        expression:
+          type: string
+          description: Dice expression in standard notation
+          example: "2d6+1d4+3"
+          minLength: 1
+          maxLength: 200
+        mode:
+          $ref: "#/components/schemas/RollMode"
+          default: normal
+
+    DiceGroupResult:
+      type: object
+      required:
+        - notation
+        - rolls
+        - subtotal
+      properties:
+        notation:
+          type: string
+          description: Original notation for this dice group
+          example: "2d6"
+        rolls:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: Individual roll values
+          example: [3, 5]
+        subtotal:
+          type: integer
+          description: Sum of rolls for this group
+          example: 8
+
+    RollDiceResponse:
+      type: object
+      required:
+        - expression
+        - mode
+        - groups
+        - modifier
+        - total
+      properties:
+        expression:
+          type: string
+          description: The original expression that was rolled
+          example: "2d6+1d4+3"
+        mode:
+          $ref: "#/components/schemas/RollMode"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiceGroupResult"
+          description: Results for each dice group in the expression
+        modifier:
+          type: integer
+          description: Total modifier applied
+          example: 3
+        total:
+          type: integer
+          minimum: 0
+          description: Final result (minimum 0)
+          example: 14
+        selectedRoll:
+          type: integer
+          enum: [1, 2]
+          description: Which roll was selected (only for advantage/disadvantage)
+        alternateTotal:
+          type: integer
+          description: The other roll's total (only for advantage/disadvantage)
+
+    ValidateExpressionRequest:
+      type: object
+      required:
+        - expression
+      properties:
+        expression:
+          type: string
+          description: Dice expression to validate
+          example: "2d6+1d4+3"
+          minLength: 1
+          maxLength: 200
+
+    DiceGroupInfo:
+      type: object
+      required:
+        - notation
+        - count
+        - sides
+      properties:
+        notation:
+          type: string
+          description: Original notation
+          example: "2d6"
+        count:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Number of dice
+          example: 2
+        sides:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Sides per die
+          example: 6
+
+    ValidateExpressionResponse:
+      type: object
+      required:
+        - valid
+        - expression
+        - groups
+        - modifier
+        - minPossible
+        - maxPossible
+      properties:
+        valid:
+          type: boolean
+          description: Whether the expression is valid
+          example: true
+        expression:
+          type: string
+          description: The normalized expression
+          example: "2d6+1d4+3"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiceGroupInfo"
+        modifier:
+          type: integer
+          description: Total modifier
+          example: 3
+        minPossible:
+          type: integer
+          description: Minimum possible roll result
+          example: 6
+        maxPossible:
+          type: integer
+          description: Maximum possible roll result
+          example: 19
+
+    ErrorDetail:
+      type: object
+      properties:
+        expression:
+          type: string
+          description: The expression that caused the error
+        position:
+          type: integer
+          description: Character position of the error
+        expected:
+          type: string
+          description: What was expected at this position
+        field:
+          type: string
+          description: Field that failed validation
+        maximum:
+          type: integer
+          description: Maximum allowed value
+
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Error code for programmatic handling
+          enum:
+            - INVALID_EXPRESSION
+            - VALIDATION_ERROR
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          $ref: "#/components/schemas/ErrorDetail"
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: "#/components/schemas/Error"
